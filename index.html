@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capybara Yard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="crosshair" hidden></div>
+<main id="menu">
+  <h1>Capybara Yard</h1>
+  <p id="version">v0.1.0</p>
+  <p>Feed it, brush it, clean up after it and take it swimming. The bubble over its head shows what it wants.</p>
+  <fieldset>
+    <legend>How quickly it needs you</legend>
+    <label><input type="radio" name="level" value="easy"><span>Easy</span></label>
+    <label><input type="radio" name="level" value="medium" checked><span>Medium</span></label>
+    <label><input type="radio" name="level" value="hard"><span>Hard</span></label>
+  </fieldset>
+  <div class="buttons">
+    <button id="play">Play with mouse and keyboard</button>
+    <button id="enter-vr" disabled>Enter VR</button>
+  </div>
+  <p id="status" role="status">Checking for a headset…</p>
+  <details>
+    <summary>Controls</summary>
+    <table>
+      <tr><th></th><th>Laptop</th><th>Headset</th></tr>
+      <tr><td>Move</td><td>W A S D</td><td>Left stick</td></tr>
+      <tr><td>Turn</td><td>Mouse, or Q and E</td><td>Right stick</td></tr>
+      <tr><td>Pick up</td><td>Click it</td><td>Hold trigger or grip</td></tr>
+      <tr><td>Feed</td><td>Click its face, or drop the food</td><td>Bring food to its mouth, or drop it</td></tr>
+      <tr><td>Brush</td><td>Hold the click on its fur</td><td>Rub the brush on its fur</td></tr>
+      <tr><td>Pet</td><td>Click it, empty-handed</td><td>Touch it, or point and press</td></tr>
+      <tr><td>Swim</td><td>Click the pond</td><td>Point at the pond and press</td></tr>
+      <tr><td>Throw or drop</td><td>Click, or right-click to drop</td><td>Let go</td></tr>
+      <tr><td>Pause</td><td>P</td><td>Push a stick in</td></tr>
+    </table>
+    <button id="reset" class="quiet">Hold to start over</button>
+  </details>
+</main>
+<script src="vendor/three.min.js"></script>
+<script src="capy.js"></script>
+<script src="symbols.js"></script>
+<script src="sounds.js"></script>
+<script src="world.js"></script>
+<script src="capybara.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
