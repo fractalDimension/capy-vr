@@ -45,6 +45,120 @@ function loft(rings, square, colorAt, segments = 22) {
   return geometry;
 }
 
+// The y, half width and half height of a loft at any z.
+function ringAt(rings, z) {
+  let i = 1;
+  while (i < rings.length - 1 && rings[i][0] < z) i += 1;
+  const [a, b] = [rings[i - 1], rings[i]];
+  const t = THREE.MathUtils.clamp((z - a[0]) / (b[0] - a[0]), 0, 1);
+  return [1, 2, 3].map((k) => a[k] + (b[k] - a[k]) * t);
+}
+
+// ---- the princess dress: a bodice, a collar, puffed sleeves, and a full skirt in two layers that
+// opens towards the back. It moves with the body; the skirt and sleeves also swing by themselves.
+const DRESS = { cloth: 0x7a35b8, deep: 0x5c2394, light: 0xc79bea, lace: 0xf0e2fb, gold: 0xf2c14e, gem: 0xff6fb5 };
+const WAIST = -0.03;
+// A point on the skirt. t runs from the waist (0) to the hem (1), a round the body from the top.
+function skirtPoint(target, t, a, wide = 1) {
+  const folds = 1 + Math.sin(a * 13) * 0.05 * t;
+  const flare = t ** 0.75;
+  const rx = (0.219 + 0.15 * flare * wide) * folds;
+  const ry = (0.227 + (0.055 - Math.cos(a) * 0.035) * flare * wide) * folds;   // it hangs, so less at the top
+  // The back of the skirt slopes: longer above than below, where the hind legs come out.
+  return target.set(Math.sin(a) * rx, 0.012 * t + Math.cos(a) * ry, WAIST - t * (0.52 + Math.cos(a) * 0.045));
+}
+function createDress(trunkRings, material, at) {
+  const ball = new THREE.SphereGeometry(1, 12, 8);
+  const p = new THREE.Vector3();
+  const top = new Kit();
+  const rings = [];
+  for (let z = WAIST - 0.03; z <= 0.401; z += 0.043) {
+    const [y, rx, ry] = ringAt(trunkRings, z);
+    rings.push([z, y, rx + 0.013, ry + 0.013]);
+  }
+  const bodice = loft(rings, 2.25, (color) => color.set(DRESS.cloth), 28);
+  top.add(bodice, DRESS.cloth);
+  const [, , waistY] = ringAt(trunkRings, WAIST);
+  const band = (z, color, tube) => {
+    const [y, rx, ry] = ringAt(trunkRings, z);
+    top.add(new THREE.TorusGeometry(1, tube, 6, 30), color, at(0, y, z, 0, 0, 0, rx + 0.014, ry + 0.014, 0.22));
+  };
+  band(WAIST, DRESS.gold, 0.07);
+  // the collar: a ring of lace scallops round the neck, and gold at its root
+  const [neckY, neckX, neckHigh] = ringAt(trunkRings, 0.4);
+  for (let i = 0; i < 16; i += 1) {
+    const a = i / 16 * Math.PI * 2;
+    top.add(ball, i % 2 ? DRESS.lace : DRESS.light, at(Math.sin(a) * (neckX + 0.024), neckY + Math.cos(a) * (neckHigh + 0.024), 0.385, 0, 0, -a, 0.034, 0.03, 0.017));
+  }
+  band(0.36, DRESS.gold, 0.06);
+  // a jewel on the chest, and lacing down to it
+  const [chestY, , chestHigh] = ringAt(trunkRings, 0.37);
+  top.add(ball, DRESS.gold, at(0, chestY - chestHigh - 0.02, 0.37, 0.6, 0, 0, 0.034, 0.018, 0.034));
+  top.add(ball, DRESS.gem, at(0, chestY - chestHigh - 0.034, 0.376, 0.6, 0, 0, 0.022, 0.016, 0.022));
+  // the bow on its back
+  const bowY = waistY + 0.03;
+  for (const s of [-1, 1]) {
+    top.add(ball, DRESS.light, at(s * 0.07, bowY + 0.02, WAIST - 0.02, 0, s * 0.25, s * 0.35, 0.068, 0.036, 0.05));
+    top.add(ball, DRESS.deep, at(s * 0.095, bowY + 0.027, WAIST - 0.03, 0, s * 0.25, s * 0.35, 0.034, 0.021, 0.051));
+    top.add(new THREE.ConeGeometry(0.035, 0.17, 4), DRESS.light, at(s * 0.04, bowY + 0.012, WAIST - 0.12, Math.PI / 2, 0, s * 0.35, 1, 1, 0.22));
+  }
+  top.add(ball, DRESS.gold, at(0, bowY + 0.018, WAIST - 0.02, 0, 0, 0, 0.026, 0.024, 0.03));
+
+  const layer = (from, to, wide, steps, colorAt) => {
+    const AROUND = 78;                  // six points for each fold
+    const position = [];
+    const colors = [];
+    const index = [];
+    const color = new THREE.Color();
+    for (let r = 0; r <= steps; r += 1) {
+      const t = from + (to - from) * r / steps;
+      for (let i = 0; i <= AROUND; i += 1) {
+        const a = i / AROUND * Math.PI * 2;
+        skirtPoint(p, t, a, wide);
+        position.push(p.x, p.y, p.z);
+        colorAt(color, r / steps).multiplyScalar(0.86 + Math.sin(a * 13) * 0.14 * t);
+        colors.push(color.r, color.g, color.b);
+        if (r && i) {
+          const here = r * (AROUND + 1) + i;
+          const up = here - AROUND - 1;
+          index.push(up - 1, up, here, up - 1, here, here - 1);
+        }
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    return geometry;
+  };
+  const skirtKit = new Kit();
+  // The kit gives one colour a shape, so painted shapes put their own back afterwards.
+  const painted = (geometry) => {
+    const start = skirtKit.color.length;
+    skirtKit.add(geometry, 0xffffff);
+    const own = geometry.attributes.color.array;
+    for (let i = 0; i < own.length; i += 1) skirtKit.color[start + i] = own[i];
+  };
+  const [cloth, deep, light, lace, gold] = [DRESS.cloth, DRESS.deep, DRESS.light, DRESS.lace, DRESS.gold].map((c) => new THREE.Color(c));
+  painted(layer(0, 0.86, 1.08, 7, (color, t) => (t > 0.99 ? color.copy(gold) : color.lerpColors(deep, cloth, Math.min(1, t * 2)))));
+  painted(layer(0.6, 1.08, 0.98, 4, (color, t) => color.lerpColors(light, lace, t)));
+  for (let i = 0; i < 26; i += 1) {     // gold spots
+    skirtPoint(p, 0.22 + ((i * 0.618) % 1) * 0.52, i / 26 * Math.PI * 2, 1.1);
+    skirtKit.add(ball, DRESS.gold, at(p.x * 1.004, p.y * 1.004, p.z, 0, 0, 0, 0.0085));
+  }
+  const skirt = skirtKit.build(material);
+
+  const sleeve = new Kit();
+  sleeve.add(ball, DRESS.cloth, at(0, -0.035, 0, 0, 0, 0, 0.083, 0.085, 0.1));
+  for (let i = 0; i < 8; i += 1) {      // the puff has ribs
+    const a = i / 8 * Math.PI * 2;
+    sleeve.add(ball, i % 2 ? DRESS.cloth : DRESS.light, at(Math.sin(a) * 0.052, -0.04, Math.cos(a) * 0.066, 0, 0, 0, 0.037, 0.075, 0.04));
+  }
+  sleeve.add(new THREE.TorusGeometry(0.052, 0.012, 6, 16), DRESS.gold, at(0, -0.112, 0, Math.PI / 2, 0, 0));
+  return { top: top.build(material), skirt, sleeve: () => sleeve.build(material) };
+}
+
 function paintFur() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
@@ -85,11 +199,12 @@ function createCapybara() {
   body.position.y = HIGH;
   body.rotation.order = 'YXZ';
   group.add(body);
-  const trunk = new THREE.Mesh(loft([
+  const trunkRings = [
     [-0.5, 0.02, 0.005, 0.005], [-0.49, 0.02, 0.07, 0.08], [-0.45, 0.01, 0.13, 0.14], [-0.37, 0, 0.178, 0.19],
     [-0.24, 0, 0.202, 0.214], [-0.08, -0.005, 0.208, 0.216], [0.08, -0.005, 0.2, 0.21], [0.22, 0.005, 0.184, 0.198],
     [0.33, 0.03, 0.16, 0.178], [0.42, 0.065, 0.132, 0.15], [0.5, 0.09, 0.1, 0.115], [0.55, 0.1, 0.005, 0.005],
-  ], 2.25, (color, t, up) => coat(color, up)), fur);
+  ];
+  const trunk = new THREE.Mesh(loft(trunkRings, 2.25, (color, t, up) => coat(color, up)), fur);
   body.add(trunk);
 
   const head = new THREE.Group();
@@ -151,14 +266,29 @@ function createCapybara() {
     return leg;
   });
 
-  // Leaves and burrs caught in the fur. Brushing takes them out one by one.
+  const v = new THREE.Vector3();
+  const cloth = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const dress = createDress(trunkRings, cloth, at);
+  const skirt = new THREE.Group();          // swings from the waist
+  skirt.position.z = WAIST;
+  dress.skirt.position.z = -WAIST;
+  skirt.add(dress.skirt);
+  body.add(dress.top, skirt);
+  legs[0].add(dress.sleeve());
+  legs[1].add(dress.sleeve());
+
+  // Leaves and burrs caught in the dress and the fur. Brushing takes them out one by one.
   const TANGLES = 16;
   const tangles = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.022).scale(1, 0.35, 1.7), new THREE.MeshLambertMaterial(), TANGLES);
   for (let i = 0; i < TANGLES; i += 1) {
     const a = ((i * 0.618) % 1) * 2.6 - 1.3;
     const z = -0.36 + ((i * 0.377) % 1) * 0.62;
-    const r = 0.212 - Math.max(0, z - 0.1) * 0.12 - Math.max(0, -z - 0.24) * 0.2;
-    tangles.setMatrixAt(i, at(Math.sin(a) * r, Math.cos(a) * r, z, i, i * 2, -a, 1));
+    if (z < WAIST) skirtPoint(v, (WAIST - z) / 0.55, a, 1.1);
+    else {
+      const [y, rx, ry] = ringAt(trunkRings, z);
+      v.set(Math.sin(a) * (rx + 0.018), y + Math.cos(a) * (ry + 0.018), z);
+    }
+    tangles.setMatrixAt(i, at(v.x, v.y, v.z, i, i * 2, -a, 1));
     tangles.setColorAt(i, new THREE.Color([0x5d7a2c, 0x7c6a34, 0x8f9a3a][i % 3]));
   }
   body.add(tangles);
@@ -172,7 +302,7 @@ function createCapybara() {
   let stride = 0;
   let blinkIn = 2;
   let wet = 0;
-  const v = new THREE.Vector3();
+  const swish = { side: 0, sideSpeed: 0, up: 0, upSpeed: 0, turn: 0, lift: 0 };
   const clean = new THREE.Color(0xffffff);
   const dirty = new THREE.Color(0xb3a184);
   const wetColor = new THREE.Color(0x8f8378);
@@ -269,7 +399,7 @@ function createCapybara() {
     body.scale.set(1 + pose.squash * 0.5, 1 - pose.squash, 1);
     head.rotation.set(pose.headPitch, pose.headYaw, pose.headRoll);
     // Breathing.
-    trunk.scale.setScalar(1 + Math.sin(capy.clock * 2) * 0.006);
+    trunk.scale.setScalar(1 + Math.sin(capy.clock * 2) * 0.004);
     jaw.rotation.x = pose.chew * 0.22 + 0.02;
     ears.forEach((ear, i) => ear.rotation.set(-0.15, (i ? 1 : -1) * 0.55, (i ? -1 : 1) * (0.32 - pose.ears * 0.35)));
     const amount = floating ? 0.75 : swing * 0.62;
@@ -285,6 +415,23 @@ function createCapybara() {
     eyesOpen.visible = !shut;
     eyesOpen.scale.y = blinkIn < 0 ? 0.15 : 1;
     eyesOpen.position.y = blinkIn < 0 ? 0.095 : 0;
+
+    // The skirt lags behind the body like cloth on a spring, and spreads in a spin and on the water.
+    const turn = group.rotation.y + body.rotation.y + body.rotation.z;
+    const turned = THREE.MathUtils.clamp(Math.atan2(Math.sin(turn - swish.turn), Math.cos(turn - swish.turn)), -0.2, 0.2);
+    const rose = THREE.MathUtils.clamp(body.position.y - swish.lift, -0.05, 0.05);
+    swish.turn = turn;
+    swish.lift = body.position.y;
+    const step = Math.min(dt, 1 / 30);
+    swish.sideSpeed += (-swish.side * 90 - swish.sideSpeed * 7) * step + turned * 2.2;
+    swish.upSpeed += ((capy.act === 'poop' ? 0.35 : 0) - swish.up) * 90 * step - swish.upSpeed * 7 * step + rose * 14;
+    swish.side += swish.sideSpeed * step;
+    swish.up += swish.upSpeed * step;
+    const side = THREE.MathUtils.clamp(swish.side, -0.35, 0.35);
+    skirt.rotation.set(THREE.MathUtils.clamp(swish.up, -0.12, 0.4), side, Math.sin(stride) * 0.05 * swing);
+    const spread = 1 + Math.min(0.14, Math.abs(swish.sideSpeed) * 0.035) + (floating ? 0.12 : 0);
+    skirt.scale.set(spread, (spread + 1) / 2 - pose.low * 0.08, 1);
+    cloth.color.copy(clean).lerp(dirty, Math.max(0, 0.6 - capy.needs.fur) * 0.8).lerp(wetColor, wet * 0.6);
 
     wet = floating ? 1 : Math.max(0, wet - dt / 14);
     fur.color.copy(clean).lerp(dirty, Math.max(0, 0.75 - capy.needs.fur) * 1.1).lerp(wetColor, wet * 0.8);
@@ -320,7 +467,7 @@ function createCapybara() {
 
   return {
     group, update,
-    solids: [trunk, skull],
+    solids: [trunk, skull, dress.top, dress.skirt],
     // Puts a shrinking copy of the food in the mouth.
     chew(mesh) {
       bite.clear();
@@ -333,7 +480,8 @@ function createCapybara() {
     // How far a point is from the skin; negative inside.
     distance(point) {
       body.worldToLocal(v.copy(point));
-      const trunkGap = Math.hypot(v.x, v.y, v.z - THREE.MathUtils.clamp(v.z, -0.28, 0.3)) - 0.205;
+      const trunkGap = Math.hypot(v.x, v.y, v.z - THREE.MathUtils.clamp(v.z, -0.32, 0.3)) - 0.205
+        - THREE.MathUtils.clamp(-0.05 - v.z, 0, 0.3) * 0.22 - 0.013;      // the skirt stands out at the back
       head.worldToLocal(v.copy(point));
       const headGap = Math.hypot(v.x, v.y - 0.04, v.z - THREE.MathUtils.clamp(v.z, 0, 0.29)) - 0.115;
       return Math.min(trunkGap, headGap);
