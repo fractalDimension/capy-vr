@@ -8,8 +8,9 @@ The bubble over its head shows what it wants, in symbols only: a carrot, a brush
 
 - **Food** is in the bucket on the table. Bring it to the capybara's mouth, throw it, or leave it on the grass. A while after a meal it poops.
 - **Poop** goes in the trash can. Its lid opens when you hold one. A throw that would land close goes in.
-- **Brushing** takes the leaves out of its fur. The brush returns to the table if you leave it lying about.
+- **Brushing** takes the leaves out of its fur and dress. The brush returns to the table if you leave it lying about.
 - **Swimming:** point at the pond to send it in. If you don't, it goes by itself in the end.
+- **The dress** is a purple princess dress. It gets dusty with the fur, and the brush cleans both.
 - **Moods:** it jumps when it is excited and dances when it is happy.
 - **Sounds** are all made in code. It calls now and then by itself, and answers what you do.
 
@@ -42,7 +43,7 @@ Based on descriptions, not on recordings: contented phrases of 5 to 7 short, low
 ## Files
 
 - `capy.js`: what the capybara needs, decides and where it walks. No drawing, so node can test it.
-- `capybara.js`: its body and movements
+- `capybara.js`: its body, dress and movements
 - `world.js`: the yard and the things in it
 - `symbols.js`: every picture in the bubbles and hints
 - `sounds.js`: every sound
